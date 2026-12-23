@@ -422,6 +422,18 @@ pre {
 }
 
 .footer { padding: 0 16px 28px; font-size: 12px; color: var(--muted); }
+.footer-line { margin: 0; }
+.footer-line + .footer-line { margin-top: 6px; }
+.footer-feedback { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.footer-gh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+.footer-gh:hover { text-decoration: underline; }
 
 .toast {
   position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 14px);
