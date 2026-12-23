@@ -17,6 +17,7 @@ import (
 
 	"mockaddress/internal/format"
 	"mockaddress/internal/store"
+	"mockaddress/internal/vinstore"
 	"mockaddress/web"
 )
 
@@ -31,11 +32,13 @@ type Config struct {
 	Burst      int     // token bucket size; <= 0 derives from RatePerMin
 	TrustProxy bool    // read client IP from X-Real-IP / X-Forwarded-For
 	Logger     *slog.Logger
+	VINStore   *vinstore.Store // optional read-only VIN database
 }
 
 // Server wires handlers, middleware and the store together.
 type Server struct {
 	store      *store.Store
+	vinStore   *vinstore.Store
 	limiter    *RateLimiter
 	trustProxy bool
 	logger     *slog.Logger
@@ -50,6 +53,7 @@ func New(st *store.Store, cfg Config) http.Handler {
 	}
 	s := &Server{
 		store:      st,
+		vinStore:   cfg.VINStore,
 		limiter:    newRateLimiter(cfg.RatePerMin, cfg.Burst),
 		trustProxy: cfg.TrustProxy,
 		logger:     logger,
@@ -66,10 +70,17 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/random", s.handleRandom)
 	mux.HandleFunc("GET /api/v1/addresses/{id}", s.handleAddress)
 	mux.HandleFunc("GET /api/v1/zips/{zip}", s.handleZip)
+	s.registerVINRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "unknown API endpoint")
 	})
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		s.serveAsset(w, r, "text/html; charset=utf-8", web.IndexHTML, "no-cache")
+	})
+	mux.HandleFunc("GET /vin", func(w http.ResponseWriter, r *http.Request) {
+		s.serveAsset(w, r, "text/html; charset=utf-8", web.IndexHTML, "no-cache")
+	})
+	mux.HandleFunc("GET /vin-decoder", func(w http.ResponseWriter, r *http.Request) {
 		s.serveAsset(w, r, "text/html; charset=utf-8", web.IndexHTML, "no-cache")
 	})
 	mux.HandleFunc("GET /app.js", func(w http.ResponseWriter, r *http.Request) {
@@ -198,6 +209,10 @@ type healthResponse struct {
 	Addresses     int64  `json:"addresses"`
 	Zipcodes      int64  `json:"zipcodes"`
 	States        int    `json:"states"`
+	VINDBVersion  string `json:"vin_db_version,omitempty"`
+	VINTemplates  int64  `json:"vin_templates,omitempty"`
+	VINWMIs       int64  `json:"vin_wmis,omitempty"`
+	VINMakes      int    `json:"vin_makes,omitempty"`
 	UptimeSeconds int64  `json:"uptime_seconds"`
 }
 
@@ -213,14 +228,21 @@ type errorBody struct {
 // ---------- Handlers ----------
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, healthResponse{
+	resp := healthResponse{
 		Status:        "ok",
 		DBVersion:     s.store.Version(),
 		Addresses:     s.store.TotalAddresses(),
 		Zipcodes:      s.store.ZipCount(),
 		States:        len(s.store.States()),
 		UptimeSeconds: int64(time.Since(s.started).Seconds()),
-	})
+	}
+	if s.vinStore != nil {
+		resp.VINDBVersion = s.vinStore.Version()
+		resp.VINTemplates = s.vinStore.TotalTemplates()
+		resp.VINWMIs = s.vinStore.WMICount()
+		resp.VINMakes = len(s.vinStore.Makes())
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleStates(w http.ResponseWriter, r *http.Request) {

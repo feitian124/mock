@@ -1,0 +1,122 @@
+{
+  "built_at": "2026-12-23T11:57:51Z",
+  "db_version": "2026-12-23T11:57:51Z-46044",
+  "params": {
+    "min_year": 2001,
+    "max_year": 2027,
+    "min_samples": 2,
+    "min_make_templates": 5,
+    "require_vpic_wmi": true
+  },
+  "sources": {
+    "vpic": {
+      "member": "vPICList_lite_2026_12.sql",
+      "countries": 199,
+      "makes": 12469,
+      "manufacturers": 23286,
+      "vehicle_types": 9,
+      "raw_wmi_rows": 13074,
+      "unique_wmis": 13074,
+      "seconds": 3.3
+    },
+    "odi": {
+      "member": "FLAT_CMPL.txt",
+      "seconds": 29.9,
+      "unique_templates_raw": 61849,
+      "total_rows": 2281520,
+      "out_of_year_range": 522408,
+      "non_vehicle": 72832,
+      "accepted_rows": 1485052,
+      "empty_vin": 153948,
+      "year_code_mismatch": 24984,
+      "pos7_rule_mismatch": 12845,
+      "invalid_vin_chars": 9365,
+      "missing_make_model": 83,
+      "bad_year": 3
+    }
+  },
+  "filtering": {
+    "dropped_low_samples": 15045,
+    "dropped_unknown_wmi": 487,
+    "dropped_rare_makes": 273
+  },
+  "summary": {
+    "templates": 46044,
+    "distinct_makes": 112,
+    "distinct_models": 2358,
+    "wmi_codes": 13074,
+    "integrity_check": "ok",
+    "top_makes": {
+      "FORD": 5416,
+      "CHEVROLET": 5258,
+      "TOYOTA": 2991,
+      "HONDA": 2592,
+      "GMC": 2277,
+      "DODGE": 2114,
+      "VOLKSWAGEN": 1596,
+      "JEEP": 1563,
+      "SUBARU": 1541,
+      "BMW": 1482,
+      "RAM": 1402,
+      "MERCEDES-BENZ": 1319,
+      "NISSAN": 1315,
+      "HYUNDAI": 1311,
+      "AUDI": 1155,
+      "KIA": 1035,
+      "MAZDA": 958,
+      "CADILLAC": 906,
+      "CHRYSLER": 760,
+      "VOLVO": 655,
+      "BUICK": 614,
+      "LEXUS": 555,
+      "ACURA": 534,
+      "LINCOLN": 507,
+      "LAND ROVER": 462
+    },
+    "by_year": {
+      "2001": 1653,
+      "2002": 1738,
+      "2003": 1780,
+      "2004": 1819,
+      "2005": 1818,
+      "2006": 1950,
+      "2007": 1969,
+      "2008": 1837,
+      "2009": 1542,
+      "2010": 1567,
+      "2011": 1639,
+      "2012": 1713,
+      "2013": 1844,
+      "2014": 1854,
+      "2015": 2006,
+      "2016": 1976,
+      "2017": 2012,
+      "2018": 1966,
+      "2019": 1968,
+      "2020": 1899,
+      "2021": 1899,
+      "2022": 1980,
+      "2023": 1689,
+      "2024": 1612,
+      "2025": 1370,
+      "2026": 870,
+      "2027": 74
+    },
+    "by_vehicle_type": {
+      "SUV / MPV": 18296,
+      "Passenger Car": 15482,
+      "Truck": 9017,
+      "Incomplete Vehicle": 1215,
+      "Motorcycle": 1121,
+      "Trailer": 721,
+      "Bus": 186,
+      "Off-Road Vehicle": 5,
+      "Low Speed Vehicle": 1
+    }
+  },
+  "output": {
+    "path": "D:\\projects\\github\\USAddress\\data\\mockvin.sqlite",
+    "size_mb": 8.75,
+    "build_seconds": 34.0
+  }
+}

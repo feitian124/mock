@@ -6,6 +6,7 @@ dist/
 data/*.sqlite
 data/*.sqlite-*
 data/*.tmp
+data/nhtsa_raw/
 
 # original source datasets (kept locally, not in git)
 /addressdb_autocomplete.sqlite.zip

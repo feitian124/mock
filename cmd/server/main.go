@@ -15,12 +15,15 @@ import (
 
 	"mockaddress/internal/api"
 	"mockaddress/internal/store"
+	"mockaddress/internal/vinstore"
 )
 
 func main() {
 	dbPath := flag.String("db", envOr("DB_PATH", "data/mockaddress.sqlite"), "path to mockaddress.sqlite")
+	vinDBPath := flag.String("vin-db", envOr("VIN_DB_PATH", "data/mockvin.sqlite"), "optional path to mockvin.sqlite (empty disables)")
 	addr := flag.String("addr", envOr("LISTEN_ADDR", ":8080"), "listen address")
 	cacheMB := flag.Int("cache-mb", envInt("CACHE_MB", 32), "SQLite page cache size in MB")
+	vinCacheMB := flag.Int("vin-cache-mb", envInt("VIN_CACHE_MB", 8), "VIN SQLite page cache size in MB")
 	ratePerMin := flag.Float64("rate", envFloat("RATE_LIMIT_PER_MIN", 600), "per-IP requests per minute for /api/* (0 disables)")
 	burst := flag.Int("burst", envInt("RATE_LIMIT_BURST", 120), "per-IP burst size")
 	trustProxy := flag.Bool("trust-proxy", envBool("TRUST_PROXY", false), "read client IP from X-Real-IP / X-Forwarded-For")
@@ -36,11 +39,26 @@ func main() {
 	}
 	defer st.Close()
 
+	var vst *vinstore.Store
+	if *vinDBPath != "" {
+		if _, statErr := os.Stat(*vinDBPath); statErr == nil {
+			vst, err = vinstore.Open(*vinDBPath, *vinCacheMB)
+			if err != nil {
+				logger.Error("failed to open vin database", "path", *vinDBPath, "err", err)
+				os.Exit(1)
+			}
+			defer vst.Close()
+		} else {
+			logger.Warn("vin database not found; VIN generator disabled (validation still active)", "path", *vinDBPath)
+		}
+	}
+
 	handler := api.New(st, api.Config{
 		RatePerMin: *ratePerMin,
 		Burst:      *burst,
 		TrustProxy: *trustProxy,
 		Logger:     logger,
+		VINStore:   vst,
 	})
 	srv := &http.Server{
 		Addr:              *addr,
@@ -53,8 +71,15 @@ func main() {
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("listening", "addr", *addr, "db", *dbPath,
-			"db_version", st.Version(), "addresses", st.TotalAddresses())
+		logArgs := []any{
+			"addr", *addr, "db", *dbPath,
+			"db_version", st.Version(), "addresses", st.TotalAddresses(),
+		}
+		if vst != nil {
+			logArgs = append(logArgs, "vin_db", *vinDBPath,
+				"vin_db_version", vst.Version(), "vin_templates", vst.TotalTemplates())
+		}
+		logger.Info("listening", logArgs...)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
