@@ -16,14 +16,17 @@ import (
 	"mockaddress/internal/api"
 	"mockaddress/internal/store"
 	"mockaddress/internal/vinstore"
+	"mockaddress/internal/zipstore"
 )
 
 func main() {
 	dbPath := flag.String("db", envOr("DB_PATH", "data/mockaddress.sqlite"), "path to mockaddress.sqlite")
 	vinDBPath := flag.String("vin-db", envOr("VIN_DB_PATH", "data/mockvin.sqlite"), "optional path to mockvin.sqlite (empty disables)")
+	zipDBPath := flag.String("zip-db", envOr("ZIP_DB_PATH", "data/mockzip.sqlite"), "optional path to mockzip.sqlite (empty disables)")
 	addr := flag.String("addr", envOr("LISTEN_ADDR", ":8080"), "listen address")
 	cacheMB := flag.Int("cache-mb", envInt("CACHE_MB", 32), "SQLite page cache size in MB")
 	vinCacheMB := flag.Int("vin-cache-mb", envInt("VIN_CACHE_MB", 8), "VIN SQLite page cache size in MB")
+	zipCacheMB := flag.Int("zip-cache-mb", envInt("ZIP_CACHE_MB", 4), "ZIP SQLite page cache size in MB")
 	ratePerMin := flag.Float64("rate", envFloat("RATE_LIMIT_PER_MIN", 600), "per-IP requests per minute for /api/* (0 disables)")
 	burst := flag.Int("burst", envInt("RATE_LIMIT_BURST", 120), "per-IP burst size")
 	trustProxy := flag.Bool("trust-proxy", envBool("TRUST_PROXY", false), "read client IP from X-Real-IP / X-Forwarded-For")
@@ -53,12 +56,27 @@ func main() {
 		}
 	}
 
+	var zst *zipstore.Store
+	if *zipDBPath != "" {
+		if _, statErr := os.Stat(*zipDBPath); statErr == nil {
+			zst, err = zipstore.Open(*zipDBPath, *zipCacheMB)
+			if err != nil {
+				logger.Error("failed to open zip database", "path", *zipDBPath, "err", err)
+				os.Exit(1)
+			}
+			defer zst.Close()
+		} else {
+			logger.Warn("zip database not found; ZIP/area code lookup disabled", "path", *zipDBPath)
+		}
+	}
+
 	handler := api.New(st, api.Config{
 		RatePerMin: *ratePerMin,
 		Burst:      *burst,
 		TrustProxy: *trustProxy,
 		Logger:     logger,
 		VINStore:   vst,
+		ZipStore:   zst,
 	})
 	srv := &http.Server{
 		Addr:              *addr,
@@ -78,6 +96,10 @@ func main() {
 		if vst != nil {
 			logArgs = append(logArgs, "vin_db", *vinDBPath,
 				"vin_db_version", vst.Version(), "vin_templates", vst.TotalTemplates())
+		}
+		if zst != nil {
+			logArgs = append(logArgs, "zip_db", *zipDBPath,
+				"zip_db_version", zst.Version(), "zip_meta", zst.ZipCount(), "area_codes", zst.AreaCodeCount())
 		}
 		logger.Info("listening", logArgs...)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

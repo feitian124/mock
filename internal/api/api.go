@@ -18,6 +18,7 @@ import (
 	"mockaddress/internal/format"
 	"mockaddress/internal/store"
 	"mockaddress/internal/vinstore"
+	"mockaddress/internal/zipstore"
 	"mockaddress/web"
 )
 
@@ -33,12 +34,14 @@ type Config struct {
 	TrustProxy bool    // read client IP from X-Real-IP / X-Forwarded-For
 	Logger     *slog.Logger
 	VINStore   *vinstore.Store // optional read-only VIN database
+	ZipStore   *zipstore.Store // optional read-only ZIP/Timezone/AreaCode database
 }
 
 // Server wires handlers, middleware and the store together.
 type Server struct {
 	store      *store.Store
 	vinStore   *vinstore.Store
+	zipStore   *zipstore.Store
 	limiter    *RateLimiter
 	trustProxy bool
 	logger     *slog.Logger
@@ -54,6 +57,7 @@ func New(st *store.Store, cfg Config) http.Handler {
 	s := &Server{
 		store:      st,
 		vinStore:   cfg.VINStore,
+		zipStore:   cfg.ZipStore,
 		limiter:    newRateLimiter(cfg.RatePerMin, cfg.Burst),
 		trustProxy: cfg.TrustProxy,
 		logger:     logger,
@@ -71,6 +75,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/addresses/{id}", s.handleAddress)
 	mux.HandleFunc("GET /api/v1/zips/{zip}", s.handleZip)
 	s.registerVINRoutes(mux)
+	s.registerZipRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "unknown API endpoint")
 	})
@@ -84,10 +89,18 @@ func (s *Server) routes() http.Handler {
 		s.serveAsset(w, r, "text/html; charset=utf-8", web.IndexHTML, "no-cache")
 	})
 	mux.HandleFunc("GET /app.js", func(w http.ResponseWriter, r *http.Request) {
-		s.serveAsset(w, r, "text/javascript; charset=utf-8", web.AppJS, "no-cache")
+		cc := "no-store"
+		if r.URL.Query().Get("v") != "" {
+			cc = "public, max-age=31536000, immutable"
+		}
+		s.serveAsset(w, r, "text/javascript; charset=utf-8", web.AppJS, cc)
 	})
 	mux.HandleFunc("GET /style.css", func(w http.ResponseWriter, r *http.Request) {
-		s.serveAsset(w, r, "text/css; charset=utf-8", web.StyleCSS, "no-cache")
+		cc := "no-store"
+		if r.URL.Query().Get("v") != "" {
+			cc = "public, max-age=31536000, immutable"
+		}
+		s.serveAsset(w, r, "text/css; charset=utf-8", web.StyleCSS, cc)
 	})
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -180,15 +193,20 @@ type randomResponse struct {
 }
 
 type zipResponse struct {
-	Zip          string       `json:"zip"`
-	City         string       `json:"city"`
-	State        string       `json:"state"`
-	StateName    string       `json:"state_name"`
-	County       string       `json:"county,omitempty"`
-	Latitude     *float64     `json:"latitude,omitempty"`
-	Longitude    *float64     `json:"longitude,omitempty"`
-	AddressCount int64        `json:"address_count"`
-	Addresses    []AddressDTO `json:"addresses"`
+	Zip              string             `json:"zip"`
+	ZipType          string             `json:"zip_type,omitempty"`
+	City             string             `json:"city"`
+	AcceptableCities []string           `json:"acceptable_cities,omitempty"`
+	State            string             `json:"state"`
+	StateName        string             `json:"state_name"`
+	County           string             `json:"county,omitempty"`
+	Timezone         string             `json:"timezone,omitempty"`
+	Time             *zipstore.TimeInfo `json:"time,omitempty"`
+	AreaCodes        []string           `json:"area_codes,omitempty"`
+	Latitude         *float64           `json:"latitude,omitempty"`
+	Longitude        *float64           `json:"longitude,omitempty"`
+	AddressCount     int64              `json:"address_count"`
+	Addresses        []AddressDTO       `json:"addresses"`
 }
 
 type statesResponse struct {
@@ -213,6 +231,10 @@ type healthResponse struct {
 	VINTemplates  int64  `json:"vin_templates,omitempty"`
 	VINWMIs       int64  `json:"vin_wmis,omitempty"`
 	VINMakes      int    `json:"vin_makes,omitempty"`
+	ZipDBVersion  string `json:"zip_db_version,omitempty"`
+	ZipMetaCount  int64  `json:"zip_meta_count,omitempty"`
+	AreaCodes     int64  `json:"area_codes,omitempty"`
+	Timezones     int64  `json:"timezones,omitempty"`
 	UptimeSeconds int64  `json:"uptime_seconds"`
 }
 
@@ -241,6 +263,12 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		resp.VINTemplates = s.vinStore.TotalTemplates()
 		resp.VINWMIs = s.vinStore.WMICount()
 		resp.VINMakes = len(s.vinStore.Makes())
+	}
+	if s.zipStore != nil {
+		resp.ZipDBVersion = s.zipStore.Version()
+		resp.ZipMetaCount = s.zipStore.ZipCount()
+		resp.AreaCodes = s.zipStore.AreaCodeCount()
+		resp.Timezones = s.zipStore.TimezoneCount()
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -355,26 +383,12 @@ func (s *Server) handleZip(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = n
 	}
-	d, err := s.store.ZipDetail(r.Context(), zip, limit)
+	resp, err := s.buildZipResponse(r, zip, limit)
 	if err != nil {
 		s.writeStoreError(w, err)
 		return
 	}
-	dtos := make([]AddressDTO, len(d.Addresses))
-	for i, a := range d.Addresses {
-		dtos[i] = toDTO(a)
-	}
-	writeJSON(w, http.StatusOK, zipResponse{
-		Zip:          d.Zip,
-		City:         format.SmartCity(d.City),
-		State:        d.State,
-		StateName:    format.StateName(d.State),
-		County:       d.County,
-		Latitude:     d.Latitude,
-		Longitude:    d.Longitude,
-		AddressCount: d.AddressCount,
-		Addresses:    dtos,
-	})
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) writeStoreError(w http.ResponseWriter, err error) {

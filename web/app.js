@@ -114,12 +114,14 @@
 
   // ==================== TABS & ROUTING ====================
 
-  const TAB_PATHS = { address: "/", vin: "/vin", decoder: "/vin-decoder" };
+  const TAB_PATHS = { address: "/", vin: "/vin", decoder: "/vin-decoder", zip: "/zip" };
   let vinLoaded = false;
+  let zipInitDone = false;
 
   function tabFromPath(pathname) {
     if (pathname === "/vin") return "vin";
     if (pathname === "/vin-decoder") return "decoder";
+    if (pathname === "/zip" || pathname.startsWith("/zip/") || pathname.startsWith("/areacode/")) return "zip";
     return "address";
   }
 
@@ -132,6 +134,7 @@
     $("#view-address").hidden = name !== "address";
     $("#view-vin").hidden = name !== "vin";
     $("#view-decoder").hidden = name !== "decoder";
+    $("#view-zip").hidden = name !== "zip";
 
     if (pushURL && window.location.pathname !== TAB_PATHS[name]) {
       try { window.history.pushState({ tab: name }, "", TAB_PATHS[name]); } catch (_) { /* ignore */ }
@@ -139,13 +142,20 @@
     if (name === "vin" && !vinLoaded) {
       loadVINMeta();
     }
+    if (name === "zip" && !zipInitDone) {
+      initZipTab();
+    }
   }
 
   $$(".tab").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab, true));
   });
   window.addEventListener("popstate", () => {
-    switchTab(tabFromPath(window.location.pathname), false);
+    const p = window.location.pathname;
+    switchTab(tabFromPath(p), false);
+    if (p.startsWith("/zip/") || p.startsWith("/areacode/")) {
+      loadZipFromPath(p);
+    }
   });
 
   // ==================== TAB 1: US ADDRESS ====================
@@ -274,6 +284,13 @@
     actions.appendChild(copyBtn(a.multiline, "Copy multiline"));
     actions.appendChild(linkBtn("Google Maps", "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(a.single_line)));
     actions.appendChild(linkBtn("OpenStreetMap", "https://www.openstreetmap.org/search?query=" + encodeURIComponent(a.single_line)));
+    const zipInfoBtn = el("button", "btn ghost small", "ZIP Info");
+    zipInfoBtn.type = "button";
+    zipInfoBtn.addEventListener("click", () => {
+      switchTab("zip", false);
+      lookupZipOrArea(a.postal_code, "", true);
+    });
+    actions.appendChild(zipInfoBtn);
     const saveBtn = el("button", "btn ghost small", "Save");
     saveBtn.type = "button";
     saveBtn.addEventListener("click", () => saveAddress(a));
@@ -708,6 +725,394 @@
     });
   });
 
+  // ==================== TAB 4: ZIP / TIMEZONE / AREA CODE ====================
+
+  const zipQueryEl = $("#zipQuery");
+  const zipStateEl = $("#zipState");
+  const zipResultEl = $("#zipResult");
+  const usTzStripEl = $("#usTzStrip");
+
+  const FEATURED_TZS = [
+    { label: "Eastern", tz: "America/New_York", note: "NYC · DC" },
+    { label: "Central", tz: "America/Chicago", note: "CHI · AUS" },
+    { label: "Mountain", tz: "America/Denver", note: "DEN · SLC" },
+    { label: "Arizona", tz: "America/Phoenix", note: "No DST" },
+    { label: "Pacific", tz: "America/Los_Angeles", note: "LA · SF" },
+    { label: "Alaska", tz: "America/Anchorage", note: "ANC" },
+    { label: "Hawaii", tz: "Pacific/Honolulu", note: "No DST" },
+  ];
+  let clockTimer = null;
+
+  function formatLiveClock(tz, date) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: tz,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true,
+        timeZoneName: "short",
+      }).formatToParts(date);
+      let timeStr = "";
+      let abbr = "";
+      for (const p of parts) {
+        if (p.type === "timeZoneName") abbr = p.value;
+        else timeStr += p.value;
+      }
+      const dateStr = new Intl.DateTimeFormat("en-CA", {
+        timeZone: tz,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(date);
+      return { clock: timeStr.trim(), abbr: abbr.trim(), date: dateStr };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function renderTZStrip() {
+    usTzStripEl.textContent = "";
+    const now = new Date();
+    for (const item of FEATURED_TZS) {
+      const tile = el("div", "tz-tile");
+      const top = el("div", "tz-tile-name");
+      top.appendChild(el("span", null, item.label));
+      const abbrEl = el("span", "tz-abbr", "");
+      abbrEl.dataset.liveTzAbbr = item.tz;
+      top.appendChild(abbrEl);
+      tile.appendChild(top);
+
+      const clk = el("div", "tz-tile-clock", "--:--:--");
+      clk.dataset.liveTzClock = item.tz;
+      tile.appendChild(clk);
+
+      const meta = el("div", "tz-tile-meta");
+      meta.appendChild(el("span", null, item.note));
+      const dt = el("span", null, "");
+      dt.dataset.liveTzDate = item.tz;
+      meta.appendChild(dt);
+      tile.appendChild(meta);
+
+      usTzStripEl.appendChild(tile);
+    }
+    tickLiveClocks(now);
+    if (!clockTimer) {
+      clockTimer = setInterval(() => {
+        if (!$("#view-zip").hidden) tickLiveClocks(new Date());
+      }, 1000);
+    }
+  }
+
+  function tickLiveClocks(now) {
+    const cache = {};
+    const getInfo = (tz) => {
+      if (!cache[tz]) cache[tz] = formatLiveClock(tz, now);
+      return cache[tz];
+    };
+    $$("[data-live-tz-clock]").forEach((node) => {
+      const info = getInfo(node.dataset.liveTzClock);
+      if (info) node.textContent = info.clock;
+    });
+    $$("[data-live-tz-abbr]").forEach((node) => {
+      const info = getInfo(node.dataset.liveTzAbbr);
+      if (info) node.textContent = info.abbr;
+    });
+    $$("[data-live-tz-date]").forEach((node) => {
+      const info = getInfo(node.dataset.liveTzDate);
+      if (info) node.textContent = info.date;
+    });
+    $$("[data-live-tz-full]").forEach((node) => {
+      const info = getInfo(node.dataset.liveTzFull);
+      if (info) node.textContent = info.clock + " · " + info.date + " (" + info.abbr + ")";
+    });
+  }
+
+  function initZipTab() {
+    zipInitDone = true;
+    renderTZStrip();
+    const p = window.location.pathname;
+    if (p.startsWith("/zip/") || p.startsWith("/areacode/")) {
+      loadZipFromPath(p);
+    } else if (!zipResultEl.childNodes.length) {
+      lookupZipOrArea("90210", "", false);
+    }
+  }
+
+  function loadZipFromPath(pathname) {
+    if (pathname.startsWith("/zip/")) {
+      const z = decodeURIComponent(pathname.slice(5)).replace(/\/+$/, "");
+      if (z) {
+        zipQueryEl.value = z;
+        zipStateEl.value = "";
+        lookupZipOrArea(z, "", false);
+      }
+    } else if (pathname.startsWith("/areacode/")) {
+      const ac = decodeURIComponent(pathname.slice(10)).replace(/\/+$/, "");
+      if (ac) {
+        zipQueryEl.value = ac;
+        zipStateEl.value = "";
+        lookupZipOrArea(ac, "", false);
+      }
+    }
+  }
+
+  async function lookupZipOrArea(q, state, pushURL) {
+    const query = (q !== undefined ? q : zipQueryEl.value).trim();
+    const st = (state !== undefined ? state : zipStateEl.value).trim();
+    if (q !== undefined) zipQueryEl.value = query;
+    if (state !== undefined) zipStateEl.value = st;
+    if (!query && !st) {
+      toast("Enter a ZIP code, 3-digit area code, or city");
+      return;
+    }
+
+    const btn = $("#zipLookupBtn");
+    btn.disabled = true;
+    btn.textContent = "Looking up…";
+    try {
+      const qs = new URLSearchParams();
+      if (query) qs.set("q", query);
+      if (st) qs.set("state", st);
+      qs.set("limit", "30");
+      const data = await api("/api/v1/zip/lookup?" + qs.toString());
+      if (data.mode === "zip" && data.zip) {
+        renderZipDetailCard(data.zip);
+        if (pushURL) {
+          try { window.history.pushState({ tab: "zip" }, "", "/zip/" + encodeURIComponent(data.zip.zip)); } catch (_) {}
+        }
+      } else if (data.mode === "area_code" && data.area_code) {
+        renderAreaCodeCard(data.area_code);
+        if (pushURL) {
+          try { window.history.pushState({ tab: "zip" }, "", "/areacode/" + encodeURIComponent(data.area_code.area_code)); } catch (_) {}
+        }
+      } else {
+        renderZipSearchResults(data);
+        if (pushURL && window.location.pathname !== "/zip") {
+          try { window.history.pushState({ tab: "zip" }, "", "/zip"); } catch (_) {}
+        }
+      }
+      tickLiveClocks(new Date());
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Lookup";
+    }
+  }
+
+  function renderZipDetailCard(z) {
+    zipResultEl.textContent = "";
+    const card = el("article", "card");
+
+    const head = el("div", "card-full");
+    const hero = el("div", "zip-hero");
+    hero.appendChild(el("span", "zip-big", z.zip));
+    hero.appendChild(el("span", "zip-place", (z.city || "") + (z.state ? ", " + z.state : "")));
+    if (z.zip_type) hero.appendChild(el("span", "badge neutral", z.zip_type));
+    head.appendChild(hero);
+
+    const actions = el("div", "actions");
+    const summary = [
+      z.zip + " — " + z.city + ", " + z.state + (z.county ? " (" + z.county + ")" : ""),
+      z.time ? "Timezone: " + z.time.timezone + " (" + z.time.abbreviation + ", " + z.time.utc_offset + ")" : "",
+      z.area_codes && z.area_codes.length ? "Area Codes: " + z.area_codes.join(", ") : "",
+    ].filter(Boolean).join(" | ");
+    actions.appendChild(copyBtn(summary, "Copy summary"));
+    actions.appendChild(copyBtn(JSON.stringify(z, null, 2), "Copy JSON"));
+    if (z.address_count > 0) {
+      const genBtn = el("button", "btn ghost small", "Generate addresses (" + z.address_count.toLocaleString() + ")");
+      genBtn.type = "button";
+      genBtn.addEventListener("click", () => {
+        switchTab("address", true);
+        zipEl.value = z.zip;
+        syncZipState();
+        generateAddress();
+      });
+      actions.appendChild(genBtn);
+    }
+    head.appendChild(actions);
+    card.appendChild(head);
+
+    const fields = el("div", "fields");
+    fields.appendChild(fieldRow("ZIP Code", z.zip));
+    fields.appendChild(fieldRow("City / State", (z.city || "") + ", " + (z.state_name || z.state) + " (" + z.state + ")"));
+    if (z.acceptable_cities && z.acceptable_cities.length) {
+      fields.appendChild(fieldRow("Also Known As", z.acceptable_cities.join(", ")));
+    }
+    if (z.county) fields.appendChild(fieldRow("County", z.county));
+
+    if (z.time) {
+      const clkRow = el("div", "row");
+      clkRow.appendChild(el("span", "k", "Local Time"));
+      const clkSpan = el("span", "v live-clock-val", z.time.local_clock + " · " + z.time.local_date + " (" + z.time.abbreviation + ")");
+      clkSpan.dataset.liveTzFull = z.time.timezone;
+      clkRow.appendChild(clkSpan);
+      clkRow.appendChild(copyBtn(z.time.local_time, "Copy ISO"));
+      fields.appendChild(clkRow);
+
+      const dstLabel = z.time.observes_dst
+        ? (z.time.is_dst ? "DST Active" : "Standard Time (Observes DST)")
+        : "No DST Observed";
+      fields.appendChild(fieldRow(
+        "Timezone",
+        z.time.timezone + " · " + z.time.utc_offset + " · " + dstLabel,
+        z.time.timezone
+      ));
+    }
+
+    if (z.area_codes && z.area_codes.length) {
+      const acRow = el("div", "row");
+      acRow.appendChild(el("span", "k", "Area Codes"));
+      const pills = el("div", "pill-list");
+      for (const code of z.area_codes) {
+        const b = el("button", "pill-btn", "(" + code + ")");
+        b.type = "button";
+        b.title = "Reverse lookup area code " + code;
+        b.addEventListener("click", () => lookupZipOrArea(code, "", true));
+        pills.appendChild(b);
+      }
+      acRow.appendChild(pills);
+      acRow.appendChild(copyBtn(z.area_codes.join(", ")));
+      fields.appendChild(acRow);
+    }
+
+    if (z.latitude != null && z.longitude != null) {
+      const coord = z.latitude.toFixed(4) + ", " + z.longitude.toFixed(4);
+      const row = el("div", "row");
+      row.appendChild(el("span", "k", "Coordinates"));
+      const valWrap = el("span", "v");
+      valWrap.appendChild(document.createTextNode(coord + " "));
+      valWrap.appendChild(linkBtn("Maps", "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(coord)));
+      row.appendChild(valWrap);
+      row.appendChild(copyBtn(coord));
+      fields.appendChild(row);
+    }
+
+    card.appendChild(fields);
+
+    if (z.addresses && z.addresses.length) {
+      const sec = el("div", "zip-samples");
+      sec.appendChild(el("h3", null, "Sample Real Street Addresses in " + z.zip + " (" + z.address_count.toLocaleString() + " total in DB)"));
+      for (const a of z.addresses) {
+        const r = el("div", "saved-item");
+        r.appendChild(el("span", "saved-line", a.single_line));
+        const ops = el("div", "saved-ops");
+        ops.appendChild(copyBtn(a.single_line, "Copy"));
+        r.appendChild(ops);
+        sec.appendChild(r);
+      }
+      card.appendChild(sec);
+    }
+
+    zipResultEl.appendChild(card);
+  }
+
+  function renderAreaCodeCard(ac) {
+    zipResultEl.textContent = "";
+    const card = el("article", "card");
+
+    const head = el("div", "card-full");
+    const hero = el("div", "zip-hero");
+    hero.appendChild(el("span", "zip-big", "(" + ac.area_code + ")"));
+    hero.appendChild(el("span", "zip-place", (ac.primary_city ? ac.primary_city + ", " : "") + (ac.primary_state_name || ac.primary_state)));
+    hero.appendChild(el("span", "badge neutral", ac.zip_count.toLocaleString() + " ZIP codes"));
+    head.appendChild(hero);
+
+    const actions = el("div", "actions");
+    actions.appendChild(copyBtn(ac.area_code, "Copy Area Code"));
+    actions.appendChild(copyBtn(JSON.stringify(ac, null, 2), "Copy JSON"));
+    head.appendChild(actions);
+    card.appendChild(head);
+
+    const fields = el("div", "fields");
+    fields.appendChild(fieldRow("Area Code", ac.area_code));
+    fields.appendChild(fieldRow("States", (ac.states || []).join(", ") + (ac.primary_state_name ? " (Primary: " + ac.primary_state_name + ")" : ""), (ac.states || []).join(", ")));
+    if (ac.top_cities && ac.top_cities.length) {
+      fields.appendChild(fieldRow("Major Cities", ac.top_cities.join(" · "), ac.top_cities.join(", ")));
+    }
+    if (ac.time) {
+      const clkRow = el("div", "row");
+      clkRow.appendChild(el("span", "k", "Local Time"));
+      const clkSpan = el("span", "v live-clock-val", ac.time.local_clock + " · " + ac.time.local_date + " (" + ac.time.abbreviation + ")");
+      clkSpan.dataset.liveTzFull = ac.time.timezone;
+      clkRow.appendChild(clkSpan);
+      clkRow.appendChild(copyBtn(ac.time.local_time, "Copy ISO"));
+      fields.appendChild(clkRow);
+
+      const dstLabel = ac.time.observes_dst
+        ? (ac.time.is_dst ? "DST Active" : "Standard Time (Observes DST)")
+        : "No DST Observed";
+      fields.appendChild(fieldRow(
+        "Timezone",
+        ac.time.timezone + " · " + ac.time.utc_offset + " · " + dstLabel,
+        ac.time.timezone
+      ));
+    }
+    card.appendChild(fields);
+
+    if (ac.zips && ac.zips.length) {
+      const sec = el("div", "zip-samples");
+      sec.appendChild(el("h3", null, "ZIP Codes in Area Code " + ac.area_code + " (showing top " + ac.zips.length + " of " + ac.zip_count.toLocaleString() + " — click any ZIP)"));
+      const pills = el("div", "pill-list");
+      for (const z of ac.zips) {
+        const b = el("button", "pill-btn zip-pill", z.zip + " · " + z.city);
+        b.type = "button";
+        b.addEventListener("click", () => lookupZipOrArea(z.zip, "", true));
+        pills.appendChild(b);
+      }
+      sec.appendChild(pills);
+      card.appendChild(sec);
+    }
+
+    zipResultEl.appendChild(card);
+  }
+
+  function renderZipSearchResults(data) {
+    zipResultEl.textContent = "";
+    const bar = el("div", "result-bar");
+    bar.appendChild(el("span", "result-meta", "Found " + data.count + " matching ZIP code" + (data.count === 1 ? "" : "s") + " for \"" + (data.query || data.state) + "\""));
+    zipResultEl.appendChild(bar);
+
+    const card = el("article", "card");
+    for (const z of data.results || []) {
+      const row = el("div", "zip-search-row");
+      const zBtn = el("button", "pill-btn zip-pill", z.zip);
+      zBtn.type = "button";
+      zBtn.addEventListener("click", () => lookupZipOrArea(z.zip, "", true));
+      row.appendChild(zBtn);
+
+      row.appendChild(el("span", null, z.city + ", " + z.state));
+      row.appendChild(el("span", "muted hide-md", z.county || ""));
+      row.appendChild(el("span", "muted hide-md", z.time ? z.time.abbreviation + " (" + z.time.utc_offset + ")" : (z.timezone || "")));
+
+      const acWrap = el("div", "pill-list");
+      for (const code of (z.area_codes || []).slice(0, 3)) {
+        const ab = el("button", "pill-btn", code);
+        ab.type = "button";
+        ab.addEventListener("click", () => lookupZipOrArea(code, "", true));
+        acWrap.appendChild(ab);
+      }
+      row.appendChild(acWrap);
+      card.appendChild(row);
+    }
+    zipResultEl.appendChild(card);
+  }
+
+  $("#zipLookupBtn").addEventListener("click", () => lookupZipOrArea(undefined, undefined, true));
+  zipQueryEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") lookupZipOrArea(undefined, undefined, true);
+  });
+  zipStateEl.addEventListener("change", () => {
+    if (zipQueryEl.value.trim() || zipStateEl.value) lookupZipOrArea(undefined, undefined, true);
+  });
+  $$("[data-sample-zip]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      zipStateEl.value = "";
+      lookupZipOrArea(btn.dataset.sampleZip, "", true);
+    });
+  });
+
   // ==================== BOOT ====================
 
   async function init() {
@@ -721,6 +1126,9 @@
         const o = el("option", null, s.name + " (" + s.code + ")");
         o.value = s.code;
         stateEl.appendChild(o);
+        const o2 = el("option", null, s.name + " (" + s.code + ")");
+        o2.value = s.code;
+        zipStateEl.appendChild(o2);
       }
     } catch (e) {
       toast(e.message);

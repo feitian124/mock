@@ -1,0 +1,75 @@
+{
+  "db_version": "2026-12-23T12:47:10Z-43576",
+  "built_at": "2026-12-23T12:47:10Z",
+  "source": "seanpianka/Zipcodes (MIT license, zips.json.bz2)",
+  "output": {
+    "filename": "mockzip.sqlite",
+    "size_bytes": 11051008,
+    "size_mb": 10.54,
+    "sha256": "817f3592726645adbc8075c603e423bf6f2f121fbcdeab350d10ebaba34271ab",
+    "integrity_check": "ok"
+  },
+  "counts": {
+    "total_zips": 43576,
+    "source_zips": 42788,
+    "added_from_mockaddress": 788,
+    "with_timezone": 42617,
+    "with_area_codes": 42325,
+    "with_sampled_addresses": 28753,
+    "distinct_area_codes": 390,
+    "distinct_timezones": 37,
+    "invalid_tz_fixed": 1,
+    "tz_inferred": 652,
+    "area_codes_inferred": 406
+  },
+  "top_timezones": [
+    {
+      "timezone": "America/New_York",
+      "zip_count": 17269
+    },
+    {
+      "timezone": "America/Chicago",
+      "zip_count": 15054
+    },
+    {
+      "timezone": "America/Los_Angeles",
+      "zip_count": 4278
+    },
+    {
+      "timezone": "America/Denver",
+      "zip_count": 2482
+    },
+    {
+      "timezone": "America/Detroit",
+      "zip_count": 1137
+    },
+    {
+      "timezone": "America/Indiana/Indianapolis",
+      "zip_count": 733
+    },
+    {
+      "timezone": "America/Phoenix",
+      "zip_count": 543
+    },
+    {
+      "timezone": "America/Boise",
+      "zip_count": 252
+    },
+    {
+      "timezone": "America/Anchorage",
+      "zip_count": 191
+    },
+    {
+      "timezone": "America/Puerto_Rico",
+      "zip_count": 176
+    },
+    {
+      "timezone": "Pacific/Honolulu",
+      "zip_count": 143
+    },
+    {
+      "timezone": "America/Kentucky/Louisville",
+      "zip_count": 111
+    }
+  ]
+}

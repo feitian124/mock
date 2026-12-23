@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>US Mock Data · US Address &amp; VIN Test Data Generator</title>
-<meta name="description" content="US address and NHTSA-backed ISO 3779 VIN test data generator and offline VIN decoder for software testing and demos.">
+<meta name="description" content="US address generator, NHTSA-backed ISO 3779 VIN generator and offline decoder, plus US ZIP code, IANA timezone and NANPA area code reverse lookup.">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -14,11 +14,12 @@
       <span class="logo" aria-hidden="true">US</span>
       <div>
         <h1>US Mock Data</h1>
-        <p class="tagline">US Address &amp; VIN Test Data Generator</p>
+        <p class="tagline">US Address, VIN &amp; ZIP / Area Code Toolkit</p>
       </div>
     </div>
     <nav class="tabs" role="tablist" aria-label="Tools">
       <button class="tab active" type="button" role="tab" data-tab="address" aria-selected="true">US Address</button>
+      <button class="tab" type="button" role="tab" data-tab="zip" aria-selected="false">ZIP &amp; Area Code</button>
       <button class="tab" type="button" role="tab" data-tab="vin" aria-selected="false">US VIN Generator</button>
       <button class="tab" type="button" role="tab" data-tab="decoder" aria-selected="false">VIN Decoder</button>
     </nav>
@@ -190,6 +191,52 @@
     </div>
 
     <section id="decodeResult" class="results" aria-live="polite"></section>
+  </div>
+
+  <!-- ==================== TAB 4: ZIP / TIMEZONE / AREA CODE ==================== -->
+  <div id="view-zip" class="tab-view" hidden>
+    <section class="panel controls controls-zip" aria-label="ZIP and area code lookup">
+      <div class="field">
+        <label for="zipQuery">ZIP Code, Area Code, or City</label>
+        <input id="zipQuery" maxlength="64" placeholder="e.g. 90210, 415, Austin TX, or Beverly Hills" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="zipState">State (optional)</label>
+        <select id="zipState"><option value="">All US states &amp; territories</option></select>
+      </div>
+      <div class="field field-btn">
+        <label>&nbsp;</label>
+        <button id="zipLookupBtn" class="btn primary" type="button">Lookup</button>
+      </div>
+    </section>
+    <div class="sample-bar">
+      <span class="muted small">Quick try:</span>
+      <button class="btn ghost small" type="button" data-sample-zip="90210">90210 Beverly Hills</button>
+      <button class="btn ghost small" type="button" data-sample-zip="10001">10001 New York</button>
+      <button class="btn ghost small" type="button" data-sample-zip="85001">85001 Phoenix (No DST)</button>
+      <button class="btn ghost small" type="button" data-sample-zip="415">Area 415 (SF)</button>
+      <button class="btn ghost small" type="button" data-sample-zip="212">Area 212 (NYC)</button>
+      <button class="btn ghost small" type="button" data-sample-zip="Austin, TX">Austin, TX</button>
+    </div>
+
+    <section id="usTzStrip" class="tz-strip" aria-label="Live US Timezones"></section>
+    <section id="zipResult" class="results" aria-live="polite"></section>
+
+    <details class="panel api-docs">
+      <summary>ZIP, Timezone &amp; Area Code API usage</summary>
+      <div class="api-body">
+        <p>Covers 43,500+ US ZIP codes, 390 NANPA telephone area codes, and 37 IANA timezones with live local time, UTC offset, DST status, and real sample addresses.</p>
+        <ul class="api-list">
+          <li><code>GET /api/v1/zips/{zip}?limit=10</code> full ZIP metadata (city, county, state, coordinates, IANA timezone, live local time, DST, area codes) + real sample addresses</li>
+          <li><code>GET /api/v1/zip/lookup?q=415&amp;state=&amp;limit=25</code> unified search: auto-detects 5-digit ZIP, 3-digit area code, ZIP prefix, or city/county name</li>
+          <li><code>GET /api/v1/areacodes/{code}?limit=30</code> reverse lookup a 3-digit NANPA area code to states, cities, timezone, and ZIP codes</li>
+          <li><code>GET /api/v1/areacodes?state=CA</code> list all NANPA area codes (optional <code>state</code> filter)</li>
+          <li><code>GET /api/v1/timezones</code> all US IANA timezones with live local clock, UTC offset, and DST flags</li>
+        </ul>
+        <pre>curl "https://mock.shuo.us/api/v1/zips/90210?limit=3"
+curl "https://mock.shuo.us/api/v1/areacodes/415?limit=10"</pre>
+      </div>
+    </details>
   </div>
 </main>
 
