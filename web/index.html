@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>US Address Mock · US Address Test Data Generator</title>
+<meta name="description" content="US address test data generator for software testing and demos.">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">US</span>
+      <div>
+        <h1>US Address Mock</h1>
+        <p class="tagline">US Address Test Data Generator</p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel controls" aria-label="Generator options">
+    <div class="field">
+      <label for="state">State</label>
+      <select id="state"><option value="">Random (all 50 states + DC)</option></select>
+    </div>
+    <div class="field">
+      <label for="city">City</label>
+      <select id="city" disabled><option value="">All cities</option></select>
+    </div>
+    <div class="field">
+      <label for="zip">ZIP code (optional)</label>
+      <input id="zip" inputmode="numeric" maxlength="5" placeholder="e.g. 90210" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field field-sm">
+      <label for="count">Count</label>
+      <select id="count">
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="5">5</option>
+        <option value="6">6</option>
+        <option value="7">7</option>
+        <option value="8">8</option>
+        <option value="9">9</option>
+        <option value="10">10</option>
+      </select>
+    </div>
+    <div class="field field-sm">
+      <label for="seed">Seed (optional)</label>
+      <input id="seed" inputmode="numeric" placeholder="reproducible" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field field-btn">
+      <label>&nbsp;</label>
+      <button id="generate" class="btn primary" type="button">Generate address</button>
+    </div>
+  </section>
+  <p class="hint" id="hint">When a full 5-digit ZIP code is entered, results are filtered by ZIP only and State / City are ignored.</p>
+
+  <section id="result" class="results" aria-live="polite"></section>
+
+  <section class="panel saved">
+    <div class="saved-head">
+      <h2>Saved addresses</h2>
+      <button id="clearSaved" class="btn ghost small" type="button" hidden>Clear</button>
+    </div>
+    <p class="muted" id="savedEmpty">No saved addresses yet. Click "Save" on a generated address to keep it in this browser (stored locally, never uploaded).</p>
+    <div id="savedList" class="saved-list"></div>
+  </section>
+
+  <details class="panel api-docs">
+    <summary>API usage (test scripts / Guidewire integration)</summary>
+    <div class="api-body">
+      <p>All endpoints are read-only and return JSON. The base URL is this site. <code>count</code> is capped at 10; with <code>seed</code> results are reproducible for the same database version.</p>
+      <ul class="api-list">
+        <li><code>GET /api/v1/random?state=CA&amp;count=1</code> random address (optional <code>state</code> / <code>city</code> / <code>zip</code> / <code>count</code> / <code>seed</code>)</li>
+        <li><code>GET /api/v1/addresses/{id}</code> single address by id</li>
+        <li><code>GET /api/v1/zips/{zip}?limit=10</code> ZIP metadata (city / state / county / coordinates) plus addresses in that ZIP</li>
+        <li><code>GET /api/v1/states</code> / <code>GET /api/v1/states/{code}/cities</code> state and city lists</li>
+        <li><code>GET /healthz</code> health check and database version</li>
+      </ul>
+      <pre id="apiExample">curl "http://localhost:8080/api/v1/random?state=CA&amp;count=2&amp;seed=42"
+
+{
+  "seed": 42,
+  "count": 2,
+  "total_matching": 41234,
+  "filters": { "state": "CA", "city": "", "zip": "" },
+  "db_version": "2026-12-23T...",
+  "addresses": [
+    {
+      "id": 123456,
+      "address_line1": "901 E Main St",
+      "address_line2": "",
+      "city": "Logansport",
+      "state": "IN",
+      "state_name": "Indiana",
+      "postal_code": "46947",
+      "county": "Cass",
+      "latitude": 40.7537,
+      "longitude": -86.3566,
+      "single_line": "901 E Main St, Logansport, IN 46947",
+      "multiline": "901 E Main St\nLogansport, IN 46947",
+      "source_id": 1,
+      "raw": { "number": "901", "street": "E MAIN ST", "street2": "", "city": "LOGANSPORT", "state": "IN", "zip": "46947" }
+    }
+  ]
+}</pre>
+    </div>
+  </details>
+</main>
+
+<footer class="footer wrap">
+  Data source: public address datasets (NAD / OpenAddresses / US ZIP data). For software testing and demo only; do not use for real mailing or identity purposes.
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>

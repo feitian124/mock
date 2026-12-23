@@ -1,0 +1,127 @@
+{
+  "built_at": "2026-12-22T19:25:32Z",
+  "db_version": "2026-12-22T19:25:32Z-2016988",
+  "source": {
+    "path": "D:/data/addressdb/addressdb_autocomplete.sqlite",
+    "total_rows": 130987895,
+    "allowed_rows_50_states_dc": 130924042,
+    "filtered_out_rows": 63853,
+    "non_allowed_states": {
+      "PR": 63853
+    },
+    "state_counts_top": {
+      "FL": 14552122,
+      "CA": 13533909,
+      "TX": 11786061,
+      "NY": 6247764,
+      "NC": 5600368,
+      "PA": 4890011,
+      "IL": 4549809,
+      "OH": 4421598,
+      "VA": 3797004,
+      "TN": 3635714,
+      "MA": 3570141,
+      "GA": 3465366,
+      "AZ": 3247482,
+      "MI": 3222094,
+      "WA": 3178641
+    }
+  },
+  "sample": {
+    "target": 2000000,
+    "stride": 65,
+    "rows_staged": 2014227,
+    "state_topup": {
+      "NH": 144
+    },
+    "zip_backfill_rows": 2617,
+    "rows_final": 2016988,
+    "per_state": {
+      "AK": 3511,
+      "AL": 26223,
+      "AR": 24130,
+      "AZ": 49952,
+      "CA": 208346,
+      "CO": 35263,
+      "CT": 17846,
+      "DC": 6525,
+      "DE": 8212,
+      "FL": 224025,
+      "GA": 53373,
+      "HI": 5804,
+      "IA": 22321,
+      "ID": 8923,
+      "IL": 70061,
+      "IN": 46962,
+      "KS": 22394,
+      "KY": 17977,
+      "LA": 21990,
+      "MA": 54949,
+      "MD": 31375,
+      "ME": 11498,
+      "MI": 49659,
+      "MN": 29202,
+      "MO": 27559,
+      "MS": 7669,
+      "MT": 8758,
+      "NC": 86202,
+      "ND": 3655,
+      "NE": 10652,
+      "NH": 148,
+      "NJ": 42494,
+      "NM": 14784,
+      "NV": 20434,
+      "NY": 96192,
+      "OH": 68112,
+      "OK": 14161,
+      "OR": 30450,
+      "PA": 75358,
+      "RI": 5767,
+      "SC": 30175,
+      "SD": 4740,
+      "TN": 55982,
+      "TX": 181556,
+      "UT": 16643,
+      "VA": 58469,
+      "VT": 4985,
+      "WA": 48980,
+      "WI": 33365,
+      "WV": 15536,
+      "WY": 3641
+    }
+  },
+  "zips": {
+    "json_rows": 42741,
+    "json_skipped_non_allowed_state": 764,
+    "json_bad_zip": 0,
+    "zipcodes_table": 41977,
+    "source_distinct_zips": 28787,
+    "source_zips_with_addresses": 28753,
+    "source_zips_without_any_sample": 34,
+    "us_cities_zips_with_addresses": 28459,
+    "us_cities_zips_total": 41977
+  },
+  "quality": {
+    "street2_nonempty": 229015,
+    "sample_addresses_with_zip_meta": 1978217,
+    "sample_addresses_zip_meta_city_mismatch": 23912,
+    "distinct_cities": 22754,
+    "distinct_zips_in_sample": 28753,
+    "empty_states": [],
+    "min_per_state": [
+      148,
+      "NH"
+    ],
+    "max_per_state": [
+      224025,
+      "FL"
+    ],
+    "source_states_missing": [],
+    "integrity_check": "ok"
+  },
+  "output": {
+    "path": "D:\\projects\\github\\USAddress\\data\\mockaddress.sqlite",
+    "size_mb": 176.9,
+    "build_seconds": 282.1
+  }
+}

@@ -1,0 +1,27 @@
+[Unit]
+Description=US Address Mock service
+Documentation=file:///opt/mockaddress/docs/DEPLOY.md
+After=network.target
+
+[Service]
+Type=simple
+User=mockaddress
+Group=mockaddress
+WorkingDirectory=/opt/mockaddress
+ExecStart=/opt/mockaddress/mockaddress -db /var/lib/mockaddress/mockaddress.sqlite -addr 127.0.0.1:8080 -cache-mb 32 -rate 600 -burst 120 -trust-proxy
+Restart=always
+RestartSec=3
+Environment=LOG_LEVEL=info
+MemoryMax=256M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SyslogIdentifier=mockaddress
+
+[Install]
+WantedBy=multi-user.target

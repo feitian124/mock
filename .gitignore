@@ -1,0 +1,27 @@
+# build outputs
+bin/
+dist/
+
+# generated database (too large for git; distribute to the VPS separately)
+data/*.sqlite
+data/*.sqlite-*
+data/*.tmp
+
+# original source datasets (kept locally, not in git)
+/addressdb_autocomplete.sqlite.zip
+/addresses_sample.sqlite3
+/USCities.json
+
+# WorkBuddy local state and canvas artifacts
+/.workbuddy/
+*.miora
+
+# local env / editor
+.env
+*.log
+.idea/
+.vscode/
+
+# python bytecode
+__pycache__/
+*.pyc
